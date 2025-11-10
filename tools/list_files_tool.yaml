@@ -1,0 +1,57 @@
+identity:
+  name: list_files
+  author: r3-yamauchi
+  label:
+    en_US: List Files in Store
+    ja_JP: ストア内のファイル一覧
+    zh_Hans: 列出存储中的文件
+  icon: icon.svg
+description:
+  human:
+    en_US: List the documents that are currently indexed inside a Gemini File Search store
+    ja_JP: 現在のGeminiファイル検索ストアにインデックスされているドキュメントを一覧表示します
+    zh_Hans: 列出当前索引在Gemini文件搜索存储中的文档
+  llm: List documents for a file search store, returning display names, sizes, states, and paging tokens.
+parameters:
+  - name: file_search_store_name
+    type: string
+    required: true
+    label:
+      en_US: Store Name
+      ja_JP: ストア名
+      zh_Hans: 存储名称
+    human_description:
+      en_US: File search store resource name (e.g., fileSearchStores/abc123)
+      ja_JP: "ファイル検索ストアのリソース名（例: fileSearchStores/abc123）"
+      zh_Hans: 文件搜索存储资源名称（例如：fileSearchStores/abc123）
+    llm_description: File search store containing the documents
+    form: llm
+  - name: page_size
+    type: number
+    required: false
+    label:
+      en_US: Page Size
+      ja_JP: ページサイズ
+      zh_Hans: 页面大小
+    human_description:
+      en_US: Optional page size (1-100). Defaults to the API setting.
+      ja_JP: オプションのページサイズ（1〜100）。未設定時はAPIデフォルト。
+      zh_Hans: 可选页面大小（1-100）。未设置时使用API默认。
+    llm_description: Optional page size limit (max 100)
+    form: llm
+  - name: page_token
+    type: string
+    required: false
+    label:
+      en_US: Page Token
+      ja_JP: ページトークン
+      zh_Hans: 页面令牌
+    human_description:
+      en_US: Provide the token from a previous response to fetch the next page
+      ja_JP: 前回レスポンスで受け取ったトークンを指定すると次ページを取得できます
+      zh_Hans: 提供上一次响应中的令牌以获取下一页
+    llm_description: Page token for pagination
+    form: llm
+extra:
+  python:
+    source: tools/list_files_tool.py

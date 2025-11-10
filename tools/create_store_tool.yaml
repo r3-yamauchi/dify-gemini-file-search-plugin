@@ -1,0 +1,31 @@
+identity:
+  name: create_store
+  author: r3-yamauchi
+  label:
+    en_US: Create File Search Store
+    ja_JP: ファイル検索ストア作成
+    zh_Hans: 创建文件搜索存储
+  icon: icon.svg
+description:
+  human:
+    en_US: Create a new Gemini File Search Store for storing and indexing documents
+    ja_JP: ドキュメントの保存とインデックス化のための新しいGeminiファイル検索ストアを作成します
+    zh_Hans: 创建新的Gemini文件搜索存储以存储和索引文档
+  llm: Create a new file search store for Gemini RAG. Returns the store name/ID.
+parameters:
+  - name: display_name
+    type: string
+    required: false
+    label:
+      en_US: Display Name
+      ja_JP: 表示名
+      zh_Hans: 显示名称
+    human_description:
+      en_US: Optional display name for the file search store (helps identify the store later)
+      ja_JP: ファイル検索ストアのオプション表示名（後でストアを識別するのに役立ちます）
+      zh_Hans: 文件搜索存储的可选显示名称（有助于以后识别存储）
+    llm_description: Optional human-readable name for the store
+    form: llm
+extra:
+  python:
+    source: tools/create_store_tool.py

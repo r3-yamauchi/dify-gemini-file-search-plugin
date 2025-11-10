@@ -1,0 +1,82 @@
+identity:
+  name: search
+  author: r3-yamauchi
+  label:
+    en_US: Search with File Search
+    ja_JP: ファイル検索ストアを指定して検索
+    zh_Hans: 使用文件搜索
+description:
+  human:
+    en_US: Perform semantic search across indexed documents in a file search store using Gemini's RAG capabilities
+    ja_JP: Geminiの RAG機能を使用して、ファイル検索ストア内のインデックス化されたドキュメント全体でセマンティック検索を実行します
+    zh_Hans: 使用Gemini的RAG功能在文件搜索存储中的索引文档中执行语义搜索
+  llm: Search documents in a file search store and get AI-generated answers with citations.
+parameters:
+  - name: file_search_store_name
+    type: string
+    required: true
+    label:
+      en_US: Store Name
+      ja_JP: ストア名
+      zh_Hans: 存储名称
+    human_description:
+      en_US: The name of the file search store to search in (e.g., fileSearchStores/abc123)
+      ja_JP: "検索対象のファイル検索ストア名（例: fileSearchStores/abc123）"
+      zh_Hans: "要搜索的文件搜索存储名称（例如：fileSearchStores/abc123）"
+    llm_description: File search store name to query
+    form: llm
+  - name: query
+    type: string
+    required: true
+    label:
+      en_US: Query
+      ja_JP: クエリ
+      zh_Hans: 查询
+    human_description:
+      en_US: The search query or question to ask about the documents
+      ja_JP: ドキュメントについて尋ねる検索クエリまたは質問
+      zh_Hans: 要询问文档的搜索查询或问题
+    llm_description: Search query or question
+    form: llm
+  - name: include_citations
+    type: boolean
+    required: false
+    label:
+      en_US: Include Citations
+      ja_JP: 出典を含める
+      zh_Hans: 包含引用
+    human_description:
+      en_US: "Include citation information in the response (default: false)"
+      ja_JP: "レスポンスに出典情報を含める（デフォルト: false）"
+      zh_Hans: "在响应中包含引用信息（默认：false）"
+    llm_description: Whether to include grounding metadata
+    form: llm
+  - name: metadata_filter
+    type: string
+    required: false
+    label:
+      en_US: Metadata Filter
+      ja_JP: メタデータフィルタ
+      zh_Hans: 元数据过滤器
+    human_description:
+      en_US: Optional filter expression (e.g., "author=John Doe") to search within a subset of documents
+      ja_JP: ドキュメントのサブセット内を検索するオプションのフィルタ式（例：「author=John Doe」）
+      zh_Hans: 可选的过滤器表达式（例如："author=John Doe"）以在文档子集中搜索
+    llm_description: Optional metadata filter for scoped search
+    form: llm
+  - name: model
+    type: string
+    required: false
+    label:
+      en_US: Model
+      ja_JP: モデル
+      zh_Hans: 模型
+    human_description:
+      en_US: Gemini model to use (defaults to provider setting or gemini-2.5-flash)
+      ja_JP: 使用するGeminiモデル（プロバイダー設定またはgemini-2.5-flashがデフォルト）
+      zh_Hans: 要使用的Gemini模型（默认为提供商设置或gemini-2.5-flash）
+    llm_description: Optional model override
+    form: llm
+extra:
+  python:
+    source: tools/search_tool.py

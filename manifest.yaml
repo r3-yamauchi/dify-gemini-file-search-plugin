@@ -1,17 +1,17 @@
 version: 0.0.1
 type: plugin
 author: r3-yamauchi
-name: knowledgebase_update
+name: gemini_file_search
 label:
-  en_US: File Upload to Knowledge Base
-  ja_JP: ナレッジ更新プラグイン
-  zh_Hans: 文件上传到知识库
-  pt_BR: Upload de Arquivo para Base de Conhecimento
+  en_US: Gemini File Search
+  ja_JP: Gemini API ファイル検索(RAG)
+  zh_Hans: Gemini 文件搜索
+  pt_BR: Pesquisa de Arquivos Gemini
 description:
-  en_US: Upload various file types (PDF, TXT, DOCX, Markdown, etc.) directly to Dify's knowledge base via API
-  ja_JP: ワークフロー内でコンテンツ(PDF,TXT,DOCX,Markdown等)をDifyのナレッジベースへ直接登録します。
-  zh_Hans: 通过API将各种文件类型(PDF,TXT,DOCX,Markdown等)直接上传到Dify知识库
-  pt_BR: Faça upload de vários tipos de arquivos (PDF, TXT, DOCX, Markdown, etc.) diretamente para a base de conhecimento do Dify via API
+  en_US: Manage Gemini File Search Stores and perform semantic search with RAG using Google's Gemini API
+  ja_JP: "Gemini APIのファイル検索ストアを使用して検索拡張生成（RAG）を行います"
+  zh_Hans: 使用Google Gemini API管理文件搜索存储并执行RAG语义搜索
+  pt_BR: Gerencie armazenamentos de pesquisa de arquivos do Gemini e execute pesquisa semântica com RAG usando a API do Google Gemini
 icon: icon.svg
 resource:
   memory: 268435456
@@ -33,5 +33,5 @@ meta:
   minimum_dify_version: 1.0.0
 created_at: 2025-11-04T00:00:00.000000000+09:00
 privacy: PRIVACY.md
-repo: https://github.com/r3-yamauchi/dify-knowledgebase-update-plugin
+repo: https://github.com/r3-yamauchi/dify-gemini-file-search-plugin
 verified: false

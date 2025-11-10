@@ -1,0 +1,31 @@
+identity:
+  name: get_store
+  author: r3-yamauchi
+  label:
+    en_US: Get Store Details
+    ja_JP: ストアの詳細情報取得
+    zh_Hans: 获取存储详情
+  icon: icon.svg
+description:
+  human:
+    en_US: Get detailed information about a specific file search store
+    ja_JP: 特定のストアの詳細情報取得します
+    zh_Hans: 获取特定文件搜索存储的详细信息
+  llm: Get details of a specific file search store by name.
+parameters:
+  - name: file_search_store_name
+    type: string
+    required: true
+    label:
+      en_US: Store Name
+      ja_JP: ストア名
+      zh_Hans: 存储名称
+    human_description:
+      en_US: The name of the file search store (e.g., fileSearchStores/abc123)
+      ja_JP: "ファイル検索ストア名（例: fileSearchStores/abc123）"
+      zh_Hans: "文件搜索存储名称（例如：fileSearchStores/abc123）"
+    llm_description: Store name to retrieve details for
+    form: llm
+extra:
+  python:
+    source: tools/get_store_tool.py

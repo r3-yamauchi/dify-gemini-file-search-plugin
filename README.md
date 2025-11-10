@@ -1,167 +1,346 @@
-# knowledgebase_update
+# gemini_file_search
 
-**Author:** r3-yamauchi  
-**Version:** 0.0.1  
+**Author:** r3-yamauchi
+**Version:** 0.0.1
 **Type:** tool
 
-English | [Japanese](https://github.com/r3-yamauchi/dify-knowledgebase-update-plugin/blob/main/readme/README_ja_JP.md)
+English | [Japanese](https://github.com/r3-yamauchi/dify-gemini-file-search-plugin/blob/main/readme/README_ja_JP.md)
 
 ## Description
 
-`knowledgebase_update` adds two focused tools to your Dify workspace—`update` (text) and `upload` (file)—so you can register documents in a knowledge base dataset without writing HTTP requests. Both tools wrap Dify's knowledge APIs, handling validation, UPSERT behaviour, and optional chunking configuration for you.
+`gemini_file_search` brings Google's Gemini File Search capabilities to your Dify workflows. This plugin provides nine focused tools for managing file search stores and performing semantic search with RAG (Retrieval-Augmented Generation):
 
-The source code of this plugin is available in the [GitHub repository](https://github.com/r3-yamauchi/dify-knowledgebase-update-plugin).
+- **Store Management**: Create, list, view, and delete file search stores
+- **Document Ingestion**: Upload files with automatic chunking and embedding
+- **Document Visibility & Hygiene**: List, inspect, and remove the files that live inside a store
+- **Semantic Search**: Query indexed documents with AI-generated answers and citations
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/r3-yamauchi/dify-knowledgebase-update-plugin)
+The source code of this plugin is available in the [GitHub repository](https://github.com/r3-yamauchi/dify-gemini-file-search-plugin).
+
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/r3-yamauchi/dify-gemini-file-search-plugin)
 
 ## Features
 
-- Maintain a text-first `update` tool that automatically chooses between `create-by-text` and `update-by-text`.
-- Provide an `upload` tool that accepts Dify File objects, base64 strings, or downloadable URLs and invokes the file-based APIs.
-- Target documents by ID with the optional `document_id` parameter, ensuring updates land on the intended record.
-- Perform document UPSERTs by searching for matching names before issuing updates.
-- Share validation of indexing options and `process_rule` JSON across both tools for consistent behaviour.
-- Enforce compatible chunking and language combinations so that Q&A mode always includes a language hint.
-- Surface clear error hints for common HTTP responses and log each operation outcome for auditability.
-- Honour document names: when `name` is provided it is stored and used (case-insensitively) to find existing documents even when `document_id` is omitted.
-- Centralise credential handling via provider settings (`api_uri`, `api_secret`) so workflows stay tidy.
-- Emit both a human-readable summary and a JSON payload that surfaces the resulting `document_id` for downstream steps.
+### Tier 1: Core RAG Functionality
+- **Create Store** (`create_store`): Initialize new file search stores with optional display names
+- **Upload File** (`upload_file`): Upload and import files directly with automatic chunking, embedding, and indexing
+- **Search** (`search`): Perform semantic search across indexed documents with AI-generated answers and citations
+
+### Tier 2: Store Management
+- **List Stores** (`list_stores`): View all file search stores in your project
+- **Get Store Details** (`get_store`): Inspect specific store properties and metadata
+- **Delete Store** (`delete_store`): Remove stores and their data permanently
+
+### Tier 3: Document Visibility
+- **List Files** (`list_files`): Enumerate the documents stored in a given file search store with paging controls
+- **Get File Details** (`get_file`): Retrieve metadata, ingestion state, and timestamps for a single document
+- **Delete File** (`delete_file`): Remove individual documents without touching the rest of the store
+
+### Key Capabilities
+- **Automatic Chunking**: Files are automatically split into optimal chunks for embedding
+- **Custom Metadata**: Tag documents with searchable metadata (author, date, category, etc.)
+- **Metadata Filtering**: Search within document subsets using filter expressions
+- **Citation Support**: AI answers include references to source documents
+- **Configurable Chunking**: Customize token limits and overlap for fine-grained control
+- **Multi-Model Support**: Works with gemini-2.5-flash and gemini-2.5-pro
+- **Synchronous Operation**: All long-running operations poll automatically until completion
 
 ## Prerequisites
 
 - Dify SaaS or self-hosted instance with plugin support enabled
-- API Secret with permission to manage the target knowledge base dataset
-- Dataset ID for the destination knowledge base
+- Google Gemini API key from [Google AI Studio](https://aistudio.google.com/app/apikey)
+- Supported file formats: PDF, TXT, DOCX, Markdown, code files, and many more
 
 ## Installation & Setup
 
-1. Install the plugin from the Dify Marketplace or upload this package manually.  
-2. In the provider settings, supply:
-   - **API URI** – e.g. `https://api.dify.ai/v1` for SaaS  
-   - **API Secret** – knowledge-base API key created in the target dataset  
-   - *(Optional)* **Timeout (seconds)** – overrides the default 30-second HTTP timeout  
-   - *(Optional)* **Retry Attempts** – number of retries for network errors or 5xx responses (default 0)
-3. Add either the `update` or `upload` tool node to a workflow and configure the parameters described below.
+1. **Install the plugin** from the Dify Marketplace or upload this package manually
+2. **Configure provider credentials**:
+   - **Gemini API Key** (required): Your API key from Google AI Studio
+   - **Default Model** (optional): Defaults to `gemini-2.5-flash`
+3. **Add tool nodes** to your workflow and configure parameters as described below
 
 ## Tool Parameters
 
-The plugin ships two tools that share the same validation and UPSERT logic:
+### 1. Create File Search Store (`create_store`)
 
-- `update`: accepts raw text and calls Dify's `/document/create-by-text` or `/documents/{id}/update-by-text`.  
-- `upload`: accepts file inputs and calls `/document/create-by-file` or `/documents/{id}/update-by-file`.
+Creates a new file search store for storing document embeddings.
 
-### `update` tool (text upload)
+| Parameter | Required | Description |
+| --- | --- | --- |
+| `display_name` | ❌ | Optional human-readable name for the store |
 
-| Parameter | Required | Default | Description |
-| --- | --- | --- | --- |
-| `dataset_id` | ✅ | – | Target dataset ID in the knowledge base. |
-| `document_id` | ❌ | – | Existing document identifier used to update directly; validated before the request is sent. |
-| `name` | ✅ (unless `document_id` is provided) | – | Document name applied to the record and used to resolve UPSERTs when no `document_id` is given (case-insensitive). |
-| `text` | ✅ | – | Raw text content that will be indexed. |
-| `indexing_technique` | ✅ | `high_quality` | Indexing quality mode (`high_quality` or `economy`). |
-| `doc_form` | ❌ | – | Chunking strategy (`text_model`, `hierarchical_model`, or `qa_model`). |
-| `doc_language` | ❌ | – | Document language hint. Required when `doc_form` is `qa_model`; otherwise must be omitted. |
-| `process_rule` | ✅ | `{"mode": "automatic"}` | JSON string describing preprocessing and segmentation. |
-| `timeout_seconds` | ❌ | – | Per-tool timeout in seconds; falls back to the provider value when omitted. |
-| `retry_attempts` | ❌ | – | Per-tool retry count for network errors and 5xx responses; defaults to the provider setting. |
+**Returns**: Store name (e.g., `fileSearchStores/abc123`), display name, creation timestamp
 
-If `name` is omitted for the `upload` tool and no filename can be derived from the file payload, the tool raises an error.
+---
 
-### `upload` tool (file upload)
+### 2. Upload File (`upload_file`)
 
-| Parameter | Required | Default | Description |
-| --- | --- | --- | --- |
-| `dataset_id` | ✅ | – | Target dataset ID in the knowledge base. |
-| `document_id` | ❌ | – | Existing document identifier used to update directly; validated before the request is sent. |
-| `name` | ❌ | – | Document name applied when creating or updating; also used to locate existing records when `document_id` is omitted (case-insensitive). The uploaded multipart filename mirrors this value—if the name has no extension, the original file extension is appended. Falls back to the uploaded filename when blank. |
-| `file` | ✅ | – | Dify file object or compatible file payload. The original file name is reused when `name` is empty. |
-| `indexing_technique` | ✅ | `high_quality` | Indexing quality mode (`high_quality` or `economy`). |
-| `doc_form` | ❌ | – | Chunking strategy (`text_model`, `hierarchical_model`, or `qa_model`). |
-| `doc_language` | ❌ | – | Document language hint. Required when `doc_form` is `qa_model`; otherwise must be omitted. |
-| `process_rule` | ✅ | `{"mode": "automatic"}` | JSON string describing preprocessing and segmentation. |
-| `timeout_seconds` | ❌ | – | Per-tool timeout in seconds; falls back to the provider value when omitted. |
-| `retry_attempts` | ❌ | – | Per-tool retry count for network errors and 5xx responses; defaults to the provider setting. |
+Upload and import a file with automatic chunking and indexing.
 
+| Parameter | Required | Description |
+| --- | --- | --- |
+| `file_search_store_name` | ✅ | Target store name (e.g., `fileSearchStores/abc123`) |
+| `file` | ✅ | File to upload (PDF, TXT, DOCX, Markdown, etc.) |
+| `display_name` | ✅ | Unique name for citations (visible in search results) |
+| `custom_metadata` | ❌ | Metadata as JSON array **or** direct list/dict (e.g., `[{"key":"author","string_value":"John Doe"}]`) |
+| `max_tokens_per_chunk` | ❌ | Maximum tokens per chunk (custom chunking) |
+| `max_overlap_tokens` | ❌ | Overlapping tokens between chunks (custom chunking) |
 
-## Processing Flow
+**Returns**: Operation status, store name, display name, completion details, and `file_id` (document resource name) for downstream tools
 
-1. Read `api_uri` / `api_secret` from provider credentials and assert `dataset_id` is present in tool parameters.  
-2. Validate required content inputs (`text` for `update`, `file` for `upload`).  
-3. Parse `process_rule` JSON and verify mode-specific requirements (automatic vs custom/hierarchical).  
-4. If `document_id` is provided, update the document directly; otherwise look up by `name` (case-insensitive) to decide whether to update or create. When `name` has no extension, the source file extension is appended before uploading so Dify receives a valid filename.  
-5. Call the corresponding Dify endpoint (`create-by-text` / `update-by-text` or `create-by-file` / `update-by-file`) with the prepared payload.  
-6. Return the JSON response with helpful defaults (`operation`, fallback `document.id` when absent).
+**Example metadata** (can be provided as JSON text or list objects):
+```json
+[
+  {"key": "author", "string_value": "Robert Graves"},
+  {"key": "year", "numeric_value": 1934},
+  {"key": "category", "string_value": "historical-fiction"}
+]
+```
 
-## Usage Example
+> **Note:** Gemini File Search currently enforces a 100 MB per-file limit. The upload tool validates this locally and will raise an error before calling the API if a file exceeds the limit.
+
+---
+
+### 3. Search (`search`)
+
+Perform semantic search with AI-generated answers.
+
+| Parameter | Required | Description |
+| --- | --- | --- |
+| `file_search_store_name` | ✅ | Store to search (e.g., `fileSearchStores/abc123`) |
+| `query` | ✅ | Search query or question |
+| `model` | ❌ | Model override (defaults to provider setting) |
+| `metadata_filter` | ❌ | Filter expression (e.g., `author="Robert Graves"`) |
+| `include_citations` | ❌ | Include citation information (default: `false`) |
+
+**Returns**: AI-generated answer, citations with source references, grounding metadata
+
+**Example filter syntax**:
+- `author="John Doe"` - Exact match
+- `year=2024` - Numeric match
+- `category="fiction" AND year>2020` - Combined filters
+
+---
+
+### 4. List Stores (`list_stores`)
+
+List all file search stores in your project.
+
+**No parameters required**
+
+**Returns**: Array of stores with names, display names, and creation timestamps
+
+---
+
+### 5. Get Store Details (`get_store`)
+
+Get detailed information about a specific store.
+
+| Parameter | Required | Description |
+| --- | --- | --- |
+| `file_search_store_name` | ✅ | Store name to retrieve |
+
+**Returns**: Store name, display name, creation time, update time
+
+---
+
+### 6. Delete Store (`delete_store`)
+
+Delete a file search store and all its data permanently.
+
+| Parameter | Required | Description |
+| --- | --- | --- |
+| `file_search_store_name` | ✅ | Store name to delete |
+| `force` | ❌ | Force deletion even if store contains documents (default: `false`) |
+
+**Returns**: Deletion status
+
+---
+
+### 7. List Files (`list_files`)
+
+List the documents that currently reside in a specific file search store.
+
+| Parameter | Required | Description |
+| --- | --- | --- |
+| `file_search_store_name` | ✅ | Store that owns the documents (e.g., `fileSearchStores/abc123`) |
+| `page_size` | ❌ | Optional page size between 1 and 100. Defaults to the API setting. |
+| `page_token` | ❌ | Pass the `next_page_token` from a previous response to continue listing. |
+
+**Returns**: Array of document metadata (name, display name, state, size, timestamps), count, and `next_page_token` for pagination
+
+---
+
+### 8. Get File Details (`get_file`)
+
+Retrieve metadata and ingestion status for a single document.
+
+| Parameter | Required | Description |
+| --- | --- | --- |
+| `file_search_store_name` | ✅ | Store containing the document |
+| `document_name` | ❌ | Full document resource name as returned by `list_files` |
+| `document_id` | ❌ | Document identifier when you do not have the full resource name (with or without the `documents/` prefix) |
+
+> **Note:** Provide either `document_name` *or* `document_id`. If both are supplied, `document_name` takes precedence.
+
+**Returns**: Document metadata including ingestion state, file size, timestamps, and custom metadata
+
+---
+
+### 9. Delete File (`delete_file`)
+
+Delete one document inside a store without removing the entire store.
+
+| Parameter | Required | Description |
+| --- | --- | --- |
+| `file_search_store_name` | ✅ | Store containing the document |
+| `document_name` | ❌ | Full document resource name (preferred). Overrides `document_id` when supplied. |
+| `document_id` | ❌ | Document identifier when you do not have the full resource name |
+| `confirm` | ✅ | Must be set to `true` to prevent accidental deletions |
+| `force` | ❌ | Force deletion even if the document is in use |
+
+**Returns**: Deletion status with store name, document name, and whether force mode was used
+
+---
+
+## Workflow Examples
+
+### Example 1: Document Upload and Search
 
 ```yaml
 nodes:
-  - type: file_input
-    name: pdf_input
-    config:
-      file_type: pdf
+  - type: tool
+    name: create_my_store
+    tool: create_store
+    parameters:
+      display_name: "Product Documentation"
 
   - type: tool
-    name: upload_to_kb
-    tool: upload
+    name: upload_manual
+    tool: upload_file
     parameters:
-      dataset_id: "550e8400-e29b-41d4-a716-446655440000"
+      file_search_store_name: "{{create_my_store.store_name}}"
       file: "{{pdf_input}}"
-      indexing_technique: "high_quality"
-      process_rule: '{"mode": "automatic"}'
+      display_name: "User Manual v2.0"
+      custom_metadata: '[{"key":"version","string_value":"2.0"},{"key":"type","string_value":"manual"}]'
+
+  - type: tool
+    name: search_docs
+    tool: search
+    parameters:
+      file_search_store_name: "{{create_my_store.store_name}}"
+      query: "How do I reset my password?"
+      include_citations: false
 ```
+
+### Example 2: Filtered Search with Metadata
 
 ```yaml
 nodes:
   - type: tool
-    name: update_summary
-    tool: update
+    name: search_filtered
+    tool: search
     parameters:
-      dataset_id: "550e8400-e29b-41d4-a716-446655440000"
-      name: "Weekly Report"
-      text: "{{workflow.outputs.summary}}"
-      indexing_technique: "economy"
-      process_rule: '{"mode": "automatic"}'
+      file_search_store_name: "fileSearchStores/my-kb-123"
+      query: "What are the latest features?"
+      metadata_filter: 'version="2.0" AND type="manual"'
 ```
 
-The tool returns the JSON payload produced by Dify, including the detected `operation` and `document.id`.
+### Example 3: Store Management
+
+```yaml
+nodes:
+  - type: tool
+    name: list_all_stores
+    tool: list_stores
+
+  - type: tool
+    name: get_specific_store
+    tool: get_store
+    parameters:
+      file_search_store_name: "fileSearchStores/abc123"
+
+  - type: tool
+    name: cleanup_old_store
+    tool: delete_store
+    parameters:
+      file_search_store_name: "fileSearchStores/old-store-456"
+      force: true
+```
+
+---
+
+## Supported File Formats
+
+Gemini File Search supports a wide range of file formats including:
+
+- **Documents**: PDF, DOCX, ODT, TXT, Markdown, RTF
+- **Spreadsheets**: XLSX, CSV, TSV
+- **Presentations**: PPTX
+- **Code**: Python, JavaScript, Java, C++, Go, Rust, and many more
+- **Data**: JSON, XML, YAML, SQL
+
+See the [Gemini API documentation](https://ai.google.dev/gemini-api/docs/file-search?hl=ja) for the complete list.
+
+---
+
+## Rate Limits & Quotas
+
+- **Max file size**: 100 MB per document
+- **Stores per project**: 10
+- **Total storage** (tier-dependent):
+  - Free: 1 GB
+  - Tier 1: 10 GB
+  - Tier 2: 100 GB
+  - Tier 3: 1 TB
+- **Recommended store size**: < 20 GB per store for optimal retrieval latency
+
+---
+
+## Pricing
+
+- **Indexing**: $0.15 per million tokens (based on [embedding pricing](https://ai.google.dev/gemini-api/docs/pricing?hl=ja#gemini-embedding))
+- **Storage**: Free
+- **Query-time embeddings**: Free
+- **Retrieved document tokens**: Charged as normal [context tokens](https://ai.google.dev/gemini-api/docs/tokens?hl=ja)
+
+---
 
 ## Troubleshooting
 
-- **Missing credentials** – Ensure both `api_uri` and `api_secret` are configured on the provider before running workflows.  
-- **Required content missing** – `update` needs `text`, while `upload` needs `file`.  
-- **Document name is required** – The `update` tool always needs `name`; the `upload` tool can infer it from the file metadata when omitted.  
-- **Document ID not found** – When `document_id` is provided but the dataset does not contain it, the tool raises an error before sending the update.  
-- **Invalid JSON format for process_rule** – Check quoting/escaping; the plugin expects a valid JSON string.  
-- **Failed to create/update document: ...** – Review the Dify response for details (e.g. dataset ID mismatch, file too large, permission error).
-- **doc_language can only be provided when doc_form is set to qa_model** – Adjust the chunking mode or remove the language hint.  
-- **HTTP 401/403/404** – The plugin now adds hints to these errors; verify credentials, permissions, or dataset IDs according to the message.
-- **Request rejected: Verify payload fields and formats** – Ensure the uploaded filename includes a valid extension. The tool appends the original file's extension when `name` omits it; double-check that the provided name or the source file includes one.  
+| Error | Solution |
+| --- | --- |
+| **API key invalid** | Verify your Gemini API key in provider settings |
+| **Quota exceeded** | Check your API usage limits and upgrade tier if needed |
+| **Store not found** | Confirm the store name exists using `list_stores` |
+| **File upload timeout** | Large files may take time; operation polling handles this automatically |
+| **Metadata filter syntax error** | Use correct syntax: `key="value"` for strings, `key=123` for numbers |
+
+---
 
 ## Privacy Policy
 
+See [PRIVACY.md](PRIVACY.md) for detailed information about data handling and security.
+
 ### Data Handling
 
-This plugin processes the following data:
+This plugin processes:
+1. **Files**: Uploaded documents are sent to Gemini API for chunking and embedding
+2. **API Credentials**: Gemini API key is stored securely in plugin settings
+3. **Store IDs**: File search store names are used to organize embeddings
 
-1. **PDF Files**: various file types uploaded by users are sent to the knowledge base via the Dify API
-2. **API Credentials**: API URI stored in plugin settings and API Secret supplied per tool invocation are used for authenticating requests to the Dify API
-3. **Knowledge Base ID**: Dataset ID specified as a tool parameter is used to identify the upload destination
+### Storage
 
-### Data Storage
-
-- The plugin does not store data locally
-- All data is sent to the specified knowledge base via the Dify API
-- API URI is managed by Dify's plugin system. API secrets should be injected at runtime through Dify workflows or environment secrets so they are not persisted with the provider configuration.
+- Uploaded files (via Files API) are deleted after 48 hours
+- File search store data persists until manually deleted
+- No data is stored locally by the plugin
 
 ### Security
 
-- API communications are encrypted via HTTPS
-- API secrets are not stored by the provider; inject them via secure workflow variables or environment secrets at execution time.
+- All API communications use HTTPS encryption
+- API keys are stored securely by Dify's credential management system
 
-### Third-Party Disclosure
-
-This plugin does not send data to any third parties other than the Dify API endpoint specified by the user.
+---
 
 ## License
 

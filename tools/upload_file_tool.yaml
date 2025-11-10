@@ -1,0 +1,96 @@
+identity:
+  name: upload_file
+  author: r3-yamauchi
+  label:
+    en_US: Upload File to Store
+    ja_JP: ファイルをストアにアップロード
+    zh_Hans: 上传文件到存储
+  icon: icon.svg
+description:
+  human:
+    en_US: Upload and import a file directly into a file search store with automatic chunking and indexing
+    ja_JP: ファイルを直接ファイル検索ストアにアップロード・インポートし、自動的にチャンク化とインデックス化を行います
+    zh_Hans: 直接上传文件到文件搜索存储，自动分块和索引
+  llm: Upload a file to a file search store. The file will be automatically chunked, embedded, and indexed for search.
+parameters:
+  - name: file_search_store_name
+    type: string
+    required: true
+    label:
+      en_US: Store Name
+      ja_JP: ストア名
+      zh_Hans: 存储名称
+    human_description:
+      en_US: The name of the file search store to upload to (e.g., fileSearchStores/abc123)
+      ja_JP: "アップロード先のファイル検索ストア名（例: fileSearchStores/abc123）"
+      zh_Hans: "要上传到的文件搜索存储名称（例如：fileSearchStores/abc123）"
+    llm_description: Target file search store name in format fileSearchStores/xxx
+    form: llm
+  - name: file
+    type: file
+    required: true
+    label:
+      en_US: File
+      ja_JP: ファイル
+      zh_Hans: 文件
+    human_description:
+      en_US: The file to upload (PDF, TXT, DOCX, Markdown, etc.)
+      ja_JP: アップロードするファイル（PDF, TXT, DOCX, Markdown等）
+      zh_Hans: 要上传的文件（PDF、TXT、DOCX、Markdown等）
+    llm_description: File to upload and index
+    form: llm
+  - name: display_name
+    type: string
+    required: true
+    label:
+      en_US: Display Name
+      ja_JP: 表示名
+      zh_Hans: 显示名称
+    human_description:
+      en_US: Unique file name that will be visible in citations (required)
+      ja_JP: 出典に表示される一意のファイル名（必須）
+      zh_Hans: 在引用中可见的唯一文件名（必需）
+    llm_description: Display name for the file (used in citations)
+    form: llm
+  - name: custom_metadata
+    type: string
+    required: false
+    label:
+      en_US: Custom Metadata (JSON)
+      ja_JP: カスタムメタデータ（JSON）
+      zh_Hans: 自定义元数据（JSON）
+    human_description:
+      en_US: Optional metadata as JSON array, e.g. [{"key":"author","string_value":"John"}]
+      ja_JP: オプションのメタデータ（JSON配列）、例：[{"key":"author","string_value":"John"}]
+      zh_Hans: 可选元数据（JSON数组），例如：[{"key":"author","string_value":"John"}]
+    llm_description: Optional custom metadata for filtering (JSON array format)
+    form: llm
+  - name: max_tokens_per_chunk
+    type: number
+    required: false
+    label:
+      en_US: Max Tokens Per Chunk
+      ja_JP: チャンクあたりの最大トークン数
+      zh_Hans: 每块最大令牌数
+    human_description:
+      en_US: Maximum number of tokens per chunk (default uses Gemini's automatic setting)
+      ja_JP: チャンクあたりの最大トークン数（デフォルトはGeminiの自動設定を使用）
+      zh_Hans: 每个块的最大令牌数（默认使用Gemini的自动设置）
+    llm_description: Optional max tokens per chunk for custom chunking
+    form: llm
+  - name: max_overlap_tokens
+    type: number
+    required: false
+    label:
+      en_US: Max Overlap Tokens
+      ja_JP: 最大重複トークン数
+      zh_Hans: 最大重叠令牌数
+    human_description:
+      en_US: Maximum number of overlapping tokens between chunks (default uses Gemini's automatic setting)
+      ja_JP: チャンク間の最大重複トークン数（デフォルトはGeminiの自動設定を使用）
+      zh_Hans: 块之间的最大重叠令牌数（默认使用Gemini的自动设置）
+    llm_description: Optional max overlap tokens for custom chunking
+    form: llm
+extra:
+  python:
+    source: tools/upload_file_tool.py

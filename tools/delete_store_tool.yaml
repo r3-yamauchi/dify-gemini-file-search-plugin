@@ -1,0 +1,44 @@
+identity:
+  name: delete_store
+  author: r3-yamauchi
+  label:
+    en_US: Delete File Search Store
+    ja_JP: ファイル検索ストア削除
+    zh_Hans: 删除文件搜索存储
+  icon: icon.svg
+description:
+  human:
+    en_US: Delete a file search store and all its indexed documents permanently
+    ja_JP: ファイル検索ストアとそのインデックス化されたドキュメントを完全に削除します
+    zh_Hans: 永久删除文件搜索存储及其所有索引文档
+  llm: Delete a file search store. This action is permanent and cannot be undone.
+parameters:
+  - name: file_search_store_name
+    type: string
+    required: true
+    label:
+      en_US: Store Name
+      ja_JP: ストア名
+      zh_Hans: 存储名称
+    human_description:
+      en_US: The name of the file search store to delete (e.g., fileSearchStores/abc123)
+      ja_JP: "削除するファイル検索ストア名（例: fileSearchStores/abc123）"
+      zh_Hans: "要删除的文件搜索存储名称（例如：fileSearchStores/abc123）"
+    llm_description: Store name to delete
+    form: llm
+  - name: force
+    type: boolean
+    required: false
+    label:
+      en_US: Force Delete
+      ja_JP: 強制削除
+      zh_Hans: 强制删除
+    human_description:
+      en_US: "Force deletion even if the store contains documents (default: false)"
+      ja_JP: "ドキュメントが含まれていても強制削除（デフォルト: false）"
+      zh_Hans: "即使存储包含文档也强制删除（默认：false）"
+    llm_description: Whether to force deletion
+    form: llm
+extra:
+  python:
+    source: tools/delete_store_tool.py

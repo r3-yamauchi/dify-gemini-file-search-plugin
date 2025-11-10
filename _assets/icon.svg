@@ -1,46 +1,96 @@
 <!--
   File: _assets/icon.svg
-  Purpose: Default plugin icon for light interfaces.
-  Notes: Centered lowercase "k" in black over original gradient background.
+  Purpose: Gemini File Search plugin icon
+  Design: Magnifying glass over document with AI sparkle, representing semantic search with RAG
 -->
 <svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <g clip-path="url(#clip0_15253_95099)">
-    <rect width="40" height="40" fill="#0033FF" />
-    <g filter="url(#filter0_n_15253_95099)">
-      <rect width="40" height="40" fill="url(#paint0_linear_15253_95099)" />
+  <g clip-path="url(#clip0)">
+    <!-- Background gradient (Gemini blue theme) -->
+    <rect width="40" height="40" fill="url(#paint0_linear)" />
+
+    <!-- Noise texture overlay -->
+    <g filter="url(#filter0_noise)">
+      <rect width="40" height="40" fill="url(#paint0_linear)" />
     </g>
-    <g stroke="#000000" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M16 10V30" />
-      <path d="M16 20L26 12" />
-      <path d="M16 20L28 28" />
+
+    <!-- Document icon -->
+    <g transform="translate(8, 10)">
+      <path d="M2 0 L14 0 L18 4 L18 20 L2 20 Z"
+            fill="white"
+            opacity="0.9"
+            stroke="white"
+            stroke-width="0.5"/>
+      <path d="M14 0 L14 4 L18 4"
+            fill="none"
+            stroke="white"
+            stroke-width="0.5"
+            opacity="0.7"/>
+      <!-- Document lines -->
+      <line x1="5" y1="8" x2="13" y2="8" stroke="white" stroke-width="0.8" opacity="0.6"/>
+      <line x1="5" y1="11" x2="15" y2="11" stroke="white" stroke-width="0.8" opacity="0.6"/>
+      <line x1="5" y1="14" x2="12" y2="14" stroke="white" stroke-width="0.8" opacity="0.6"/>
+    </g>
+
+    <!-- Magnifying glass (search) -->
+    <g transform="translate(20, 18)">
+      <circle cx="5" cy="5" r="4.5"
+              fill="none"
+              stroke="white"
+              stroke-width="2"/>
+      <line x1="8.5" y1="8.5" x2="12" y2="12"
+            stroke="white"
+            stroke-width="2.5"
+            stroke-linecap="round"/>
+    </g>
+
+    <!-- AI Sparkle (top right) -->
+    <g transform="translate(28, 8)">
+      <path d="M0 -3 L0.5 -0.5 L3 0 L0.5 0.5 L0 3 L-0.5 0.5 L-3 0 L-0.5 -0.5 Z"
+            fill="#FFD700"
+            opacity="0.95"/>
+      <circle cx="0" cy="0" r="1" fill="white" opacity="0.8"/>
+    </g>
+
+    <!-- Small sparkle (bottom left of magnifying glass) -->
+    <g transform="translate(17, 24)">
+      <path d="M0 -1.5 L0.3 -0.3 L1.5 0 L0.3 0.3 L0 1.5 L-0.3 0.3 L-1.5 0 L-0.3 -0.3 Z"
+            fill="#FFD700"
+            opacity="0.85"/>
     </g>
   </g>
+
   <defs>
-    <filter id="filter0_n_15253_95099" x="0" y="0" width="40" height="40" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
-      <feFlood flood-opacity="0" result="BackgroundImageFix" />
-      <feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape" />
-      <feTurbulence type="fractalNoise" baseFrequency="2 2" stitchTiles="stitch" numOctaves="3" result="noise" seed="8033" />
-      <feComponentTransfer in="noise" result="coloredNoise1">
-        <feFuncR type="linear" slope="2" intercept="-0.5" />
-        <feFuncG type="linear" slope="2" intercept="-0.5" />
-        <feFuncB type="linear" slope="2" intercept="-0.5" />
-        <feFuncA type="discrete" tableValues="1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 " />
+    <!-- Gradient background -->
+    <linearGradient id="paint0_linear" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4285F4"/>
+      <stop offset="0.5" stop-color="#1A73E8"/>
+      <stop offset="1" stop-color="#0B5ED7"/>
+    </linearGradient>
+
+    <!-- Noise filter for texture -->
+    <filter id="filter0_noise" x="0" y="0" width="40" height="40" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feFlood flood-opacity="0" result="BackgroundImageFix"/>
+      <feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+      <feTurbulence type="fractalNoise" baseFrequency="1.5" numOctaves="3" result="noise" seed="42"/>
+      <feComponentTransfer in="noise" result="coloredNoise">
+        <feFuncR type="linear" slope="1.5" intercept="-0.4"/>
+        <feFuncG type="linear" slope="1.5" intercept="-0.4"/>
+        <feFuncB type="linear" slope="1.5" intercept="-0.4"/>
+        <feFuncA type="discrete" tableValues="1 1 1 1 1 1 1 0 0 0 0 0 0 0"/>
       </feComponentTransfer>
-      <feComposite operator="in" in2="shape" in="coloredNoise1" result="noise1Clipped" />
-      <feComponentTransfer in="noise1Clipped" result="color1">
-        <feFuncA type="table" tableValues="0 0.06" />
+      <feComposite operator="in" in2="shape" in="coloredNoise" result="noiseClipped"/>
+      <feComponentTransfer in="noiseClipped" result="finalNoise">
+        <feFuncA type="table" tableValues="0 0.04"/>
       </feComponentTransfer>
-      <feMerge result="effect1_noise_15253_95099">
-        <feMergeNode in="shape" />
-        <feMergeNode in="color1" />
+      <feMerge>
+        <feMergeNode in="shape"/>
+        <feMergeNode in="finalNoise"/>
       </feMerge>
     </filter>
-    <linearGradient id="paint0_linear_15253_95099" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#1443FF" />
-      <stop offset="1" stop-color="#0031F5" />
-    </linearGradient>
-    <clipPath id="clip0_15253_95099">
-      <rect width="40" height="40" fill="white" />
+
+    <!-- Clip path -->
+    <clipPath id="clip0">
+      <rect width="40" height="40" rx="4" fill="white"/>
     </clipPath>
   </defs>
 </svg>

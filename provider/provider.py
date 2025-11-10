@@ -1,92 +1,64 @@
-# where: knowledgebase_update/provider/provider.py
-# what: Validates provider credentials for the knowledgebase update tools.
-# why: Ensure API URI and secret can access the datasets endpoint before allowing usage.
+# where: gemini_file_search/provider/provider.py
+# what: Validates Gemini API credentials by creating a test client connection.
+# why: Ensure the API key is valid before allowing workflows to use the tools.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
-from urllib.parse import urlparse
 
-import httpx
 from dify_plugin import ToolProvider
 from dify_plugin.errors.tool import ToolProviderCredentialValidationError
 
-
-def _normalize_api_uri(raw_uri: str) -> str:
-    trimmed = (raw_uri or "").strip()
-    if not trimmed:
-        raise ToolProviderCredentialValidationError("api_uri is required")
-
-    parsed = urlparse(trimmed if "://" in trimmed else f"https://{trimmed}")
-    if not parsed.scheme or not parsed.netloc or " " in parsed.netloc:
-        raise ToolProviderCredentialValidationError("api_uri must include a valid host (e.g. https://api.dify.ai/v1)")
-
-    if parsed.scheme not in {"https", "http"}:
-        raise ToolProviderCredentialValidationError("api_uri scheme must be http or https")
-
-    normalized = trimmed if "://" in trimmed else f"https://{trimmed}"
-    return normalized.rstrip("/")
+logger = logging.getLogger(__name__)
 
 
-def _parse_timeout(raw_timeout: Any) -> float:
-    if raw_timeout in (None, ""):
-        return 30.0
-    try:
-        value = float(raw_timeout)
-    except (TypeError, ValueError) as exc:  # pragma: no cover - validation path
-        raise ToolProviderCredentialValidationError("timeout_seconds must be a number") from exc
-    if value <= 0:
-        raise ToolProviderCredentialValidationError("timeout_seconds must be greater than 0")
-    return value
-
-
-def _parse_retry_attempts(raw_attempts: Any) -> int:
-    if raw_attempts in (None, ""):
-        return 0
-    try:
-        value = int(raw_attempts)
-    except (TypeError, ValueError) as exc:  # pragma: no cover - validation path
-        raise ToolProviderCredentialValidationError("retry_attempts must be an integer") from exc
-    if value < 0:
-        raise ToolProviderCredentialValidationError("retry_attempts cannot be negative")
-    return value
-
-
-class KnowledgeProvider(ToolProvider):
+class GeminiFileSearchProvider(ToolProvider):
     def _validate_credentials(self, credentials: dict[str, Any]) -> None:
-        api_secret = (credentials.get("api_secret") or "").strip()
-        if not api_secret:
-            raise ToolProviderCredentialValidationError("api_secret is required")
+        """
+        Validate the Gemini API credentials by attempting to create a client.
 
-        api_uri = _normalize_api_uri(credentials.get("api_uri", ""))
-        timeout_value = _parse_timeout(credentials.get("timeout_seconds"))
-        _parse_retry_attempts(credentials.get("retry_attempts"))
+        Args:
+            credentials: Dictionary containing 'api_key' and optional 'default_model'
 
-        headers = {"Authorization": f"Bearer {api_secret}", "Accept": "application/json"}
-        timeout = httpx.Timeout(connect=timeout_value, read=timeout_value, write=timeout_value, pool=None)
+        Raises:
+            ToolProviderCredentialValidationError: If credentials are invalid
+        """
+        api_key = credentials.get("api_key", "").strip()
+        if not api_key:
+            raise ToolProviderCredentialValidationError("API key is required")
+
+        # Validate API key format (basic check)
+        if len(api_key) < 20:
+            raise ToolProviderCredentialValidationError(
+                "API key appears to be invalid (too short)"
+            )
 
         try:
-            with httpx.Client(timeout=timeout, follow_redirects=True) as client:
-                res = client.get(f"{api_uri}/datasets", headers=headers)
-        except httpx.HTTPError as exc:
+            # Import here to avoid loading the SDK if not needed
+            from google import genai
+
+            # Create a client instance to validate the API key
+            client = genai.Client(api_key=api_key)
+
+            # Try to list file search stores as a validation check
+            # This will raise an exception if the API key is invalid
+            list = client.file_search_stores.list()
+
+            logger.info("Gemini API credentials validated successfully")
+
+        except ImportError as e:
+            logger.exception("Failed to import google-genai SDK")
             raise ToolProviderCredentialValidationError(
-                f"Failed to reach API endpoint: {exc!s}"
-            ) from exc
-
-        if res.status_code == 200:
-            return
-
-        hint = {
-            401: "Authentication failed. Verify that the API secret is correct.",
-            403: "Access denied. Ensure the API key has dataset permissions.",
-            404: "Endpoint not found. Confirm that the api_uri includes the /v1 suffix.",
-        }.get(res.status_code)
-
-        detail = res.text.strip() or None
-        message_parts = [f"API responded with HTTP {res.status_code}"]
-        if hint:
-            message_parts.append(hint)
-        if detail:
-            message_parts.append(detail)
-
-        raise ToolProviderCredentialValidationError(" - ".join(message_parts))
+                "Google Gemini SDK not installed. Please install google-genai>=1.49.0"
+            ) from e
+        except Exception as e:
+            logger.exception("Failed to validate Gemini API credentials")
+            error_msg = str(e)
+            if "API key" in error_msg or "authentication" in error_msg.lower():
+                raise ToolProviderCredentialValidationError(
+                    f"Invalid Gemini API key: {error_msg}"
+                ) from e
+            raise ToolProviderCredentialValidationError(
+                f"Failed to connect to Gemini API: {error_msg}"
+            ) from e

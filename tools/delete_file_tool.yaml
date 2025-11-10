@@ -1,0 +1,83 @@
+identity:
+  name: delete_file
+  author: r3-yamauchi
+  label:
+    en_US: Delete File
+    ja_JP: ファイル削除
+    zh_Hans: 删除文件
+  icon: icon.svg
+description:
+  human:
+    en_US: Delete a single document from a Gemini File Search store
+    ja_JP: Gemini ファイル検索ストアから単一ドキュメントを削除します
+    zh_Hans: 从 Gemini 文件搜索存储中删除单个文档
+  llm: Delete a document by name or ID from a file search store. Requires explicit confirm=true.
+parameters:
+  - name: file_search_store_name
+    type: string
+    required: true
+    label:
+      en_US: Store Name
+      ja_JP: ストア名
+      zh_Hans: 存储名称
+    human_description:
+      en_US: Store that contains the document (e.g., fileSearchStores/abc123)
+      ja_JP: "ドキュメントを含むストア名（例: fileSearchStores/abc123）"
+      zh_Hans: 包含文档的存储名称（例如：fileSearchStores/abc123）
+    llm_description: File search store resource name
+    form: llm
+  - name: document_name
+    type: string
+    required: false
+    label:
+      en_US: Document Name
+      ja_JP: ドキュメント名
+      zh_Hans: 文档名称
+    human_description:
+      en_US: Full document resource name (preferred). If omitted, provide document_id.
+      ja_JP: 完全なドキュメントリソース名（推奨）。未指定の場合は document_id を入力してください。
+      zh_Hans: 完整的文档资源名称（推荐）。如果未提供，请填写 document_id。
+    llm_description: Full document resource path
+    form: llm
+  - name: document_id
+    type: string
+    required: false
+    label:
+      en_US: Document ID
+      ja_JP: ドキュメントID
+      zh_Hans: 文档ID
+    human_description:
+      en_US: Document identifier when you do not have the full resource name (with or without the "documents/" prefix)
+      ja_JP: 完全なリソース名を持たない場合のID（"documents/"プレフィックスの有無は任意）
+      zh_Hans: 当没有完整资源名称时使用的文档ID（可带或不带 "documents/" 前缀）
+    llm_description: Document identifier used to build the resource name
+    form: llm
+  - name: confirm
+    type: boolean
+    required: true
+    label:
+      en_US: Confirm Deletion
+      ja_JP: 削除を確認する
+      zh_Hans: 确认删除
+    human_description:
+      en_US: Must be true to proceed. Prevents accidental deletions triggered by LLMs.
+      ja_JP: true の場合のみ削除を実行します。LLMによる誤削除防止のための確認。
+      zh_Hans: 必须为 true 才会执行删除，以防止 LLM 意外删除。
+    llm_description: Must be true to delete
+    form: llm
+  - name: force
+    type: boolean
+    required: false
+    label:
+      en_US: Force Delete
+      ja_JP: 強制削除
+      zh_Hans: 强制删除
+    human_description:
+      en_US: Set to true to force deletion even if the document is in use
+      ja_JP: ドキュメントが使用中でも削除する場合は true に設定します
+      zh_Hans: 即使文档正在使用也要删除时设为 true
+    llm_description: Force flag for deletion
+    form: llm
+extra:
+  python:
+    source: tools/delete_file_tool.py

@@ -1,495 +1,193 @@
-# where: knowledgebase_update/tools/_base.py
-# what: Shared helpers for Dify knowledge base ingestion tools.
-# why: Reuse credential, metadata, and HTTP logic across text and file variants.
+# where: gemini_file_search/tools/_base.py
+# what: Shared base class for all Gemini File Search tools.
+# why: Reuse client creation, operation polling, and error handling logic.
 
 from __future__ import annotations
 
 import atexit
-import base64
-import binascii
-import json
 import logging
-from typing import Any, Mapping
-from urllib.parse import urljoin
+import time
+from typing import Any
 
-import httpx
 from dify_plugin import Tool
 from dify_plugin.entities.tool import ToolInvokeMessage
 
-from ._context import KnowledgebaseRequestContext, derive_api_origin, filename_from_url
-from ._process_rules import load_process_rule, resolve_indexing_technique
-
-
 logger = logging.getLogger(__name__)
 
-DOC_FORM_OPTIONS = {"text_model", "hierarchical_model", "qa_model"}
-DOC_LANGUAGE_OPTIONS = {"English", "Japanese", "Chinese"}
-
-DEFAULT_TIMEOUT_SECONDS = 30.0
-DEFAULT_RETRY_ATTEMPTS = 0
+DEFAULT_POLL_INTERVAL_SECONDS = 2.0
+DEFAULT_MAX_POLL_ATTEMPTS = 150  # 5 minutes with 2-second intervals
 
 
-def _coerce_optional_float(value: Any) -> float | None:
-    if value in (None, ""):
-        return None
-    if isinstance(value, (int, float)):
-        return float(value)
-    if isinstance(value, str):
+class BaseGeminiFileSearchTool(Tool):
+    """Base class for Gemini File Search tools with shared client and polling logic."""
+
+    def _get_client(self):
+        """
+        Get or create a Gemini client instance using credentials from runtime.
+
+        Returns:
+            google.genai.Client: Initialized Gemini client
+
+        Raises:
+            Exception: If client creation fails
+        """
+        # Check if we already have a client cached
+        client = getattr(self, "_gemini_client", None)
+        if client is not None:
+            return client
+
+        credentials = getattr(self.runtime, "credentials", {}) or {}
+        api_key = credentials.get("api_key", "").strip()
+
+        if not api_key:
+            raise ValueError("Gemini API key is required in provider credentials")
+
         try:
-            return float(value)
-        except ValueError as exc:  # pragma: no cover - validation path
-            raise ValueError("timeout_seconds must be a number") from exc
-    raise ValueError("timeout_seconds must be a number")  # pragma: no cover - defensive branch
+            from google import genai
 
+            client = genai.Client(api_key=api_key)
+            self._gemini_client = client
 
-def _coerce_optional_int(value: Any) -> int | None:
-    if value in (None, ""):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
-    if isinstance(value, str):
-        try:
-            return int(value)
-        except ValueError as exc:  # pragma: no cover - validation path
-            raise ValueError("retry_attempts must be an integer") from exc
-    raise ValueError("retry_attempts must be an integer")  # pragma: no cover - defensive branch
-
-DEFAULT_TIMEOUT_SECONDS = 30.0
-DEFAULT_RETRY_ATTEMPTS = 0
-
-
-class BaseKnowledgebaseTool(Tool):
-    _HTTP_TIMEOUT = httpx.Timeout(DEFAULT_TIMEOUT_SECONDS)
-
-    def _client(self) -> httpx.Client:
-        self._ensure_runtime_config()
-        client = getattr(self, "_http_client", None)
-        if client is None:
-            timeout = httpx.Timeout(self._http_timeout_seconds)
-            client = httpx.Client(timeout=timeout)
-            self._http_client = client
-            if not getattr(self, "_http_client_registered", False):
+            # Register cleanup on exit
+            if not getattr(self, "_gemini_client_registered", False):
                 atexit.register(self._close_client)
-                self._http_client_registered = True
-        return client
+                self._gemini_client_registered = True
+
+            return client
+
+        except ImportError as e:
+            logger.exception("Failed to import google-genai SDK")
+            raise ImportError(
+                "Google Gemini SDK not installed. Please install google-genai>=1.49.0"
+            ) from e
+        except Exception as e:
+            logger.exception("Failed to create Gemini client")
+            raise
 
     def _close_client(self) -> None:
-        client = getattr(self, "_http_client", None)
+        """Close the Gemini client if it exists."""
+        client = getattr(self, "_gemini_client", None)
         if client is not None:
             try:
-                if hasattr(client, "close"):
-                    client.close()
-            except Exception:  # pragma: no cover - defensive logging
-                logger.exception("Failed to close HTTP client")
-            finally:
-                self._http_client = None
+                # The genai.Client doesn't have an explicit close method,
+                # but we can clean up the reference
+                self._gemini_client = None
+                logger.debug("Gemini client reference cleaned up")
+            except Exception:
+                logger.exception("Failed to clean up Gemini client")
 
-    def __del__(self):  # pragma: no cover - best effort cleanup
+    def __del__(self):
+        """Cleanup when the tool instance is destroyed."""
         self._close_client()
 
-    def _ensure_runtime_config(self, tool_parameters: Mapping[str, Any] | None = None) -> None:
+    def _get_default_model(self) -> str:
+        """
+        Get the default model from credentials or use fallback.
+
+        Returns:
+            str: Model name to use
+        """
         credentials = getattr(self.runtime, "credentials", {}) or {}
+        default_model = credentials.get("default_model", "").strip()
+        return default_model or "gemini-2.5-flash"
 
-        if not hasattr(self, "_credential_timeout_seconds"):
-            base_timeout = _coerce_optional_float(credentials.get("timeout_seconds"))
-            if base_timeout is None:
-                base_timeout = DEFAULT_TIMEOUT_SECONDS
-            if base_timeout <= 0:
-                raise ValueError("timeout_seconds must be greater than 0")
-            self._credential_timeout_seconds = base_timeout
-
-            base_retries = _coerce_optional_int(credentials.get("retry_attempts"))
-            if base_retries is None:
-                base_retries = DEFAULT_RETRY_ATTEMPTS
-            if base_retries < 0:
-                raise ValueError("retry_attempts cannot be negative")
-            self._credential_retry_attempts = base_retries
-
-        timeout_override = None
-        retry_override = None
-        if tool_parameters is not None:
-            timeout_override = _coerce_optional_float(tool_parameters.get("timeout_seconds"))
-            retry_override = _coerce_optional_int(tool_parameters.get("retry_attempts"))
-
-        timeout = timeout_override if timeout_override is not None else self._credential_timeout_seconds
-        retry_attempts = retry_override if retry_override is not None else self._credential_retry_attempts
-
-        if timeout <= 0:
-            raise ValueError("timeout_seconds must be greater than 0")
-        if retry_attempts < 0:
-            raise ValueError("retry_attempts cannot be negative")
-
-        current_timeout = getattr(self, "_http_timeout_seconds", None)
-        if current_timeout is not None and current_timeout != timeout:
-            if hasattr(self, "_http_client") and self._http_client is not None:
-                self._close_client()
-        self._http_timeout_seconds = timeout
-        self._retry_attempts = retry_attempts
-
-    def _prepare_context(self, tool_parameters: Mapping[str, Any]) -> KnowledgebaseRequestContext:
-        self._ensure_runtime_config(tool_parameters)
-        api_uri = (self.runtime.credentials.get("api_uri") or "").strip()
-        api_secret = (self.runtime.credentials.get("api_secret") or "").strip()
-        dataset_id = (tool_parameters.get("dataset_id") or "").strip()
-
-        if not api_uri or not api_secret:
-            raise ValueError("api_uri and api_secret are required credentials")
-        if not dataset_id:
-            raise ValueError("dataset_id is required")
-
-        base_url = api_uri.rstrip("/")
-        headers = {
-            "Authorization": f"Bearer {api_secret}",
-            "Content-Type": "application/json",
-        }
-
-        return KnowledgebaseRequestContext(
-            base_url=base_url,
-            dataset_base_url=f"{base_url}/datasets/{dataset_id}",
-            headers=headers,
-            dataset_id=dataset_id,
-            api_origin=derive_api_origin(base_url),
-        )
-
-    @staticmethod
-    def _normalize_optional_string(value: Any) -> str | None:
-        if isinstance(value, str):
-            stripped = value.strip()
-            if stripped:
-                return stripped
-        return None
-
-    def _build_metadata(
+    def _wait_for_operation(
         self,
-        tool_parameters: Mapping[str, Any],
-        *,
-        require_name: bool,
-    ) -> dict[str, Any]:
-        document_name = self._normalize_optional_string(tool_parameters.get("name"))
-        if require_name and not document_name:
-            raise ValueError("name is required")
+        operation,
+        poll_interval: float = DEFAULT_POLL_INTERVAL_SECONDS,
+        max_attempts: int = DEFAULT_MAX_POLL_ATTEMPTS,
+    ) -> Any:
+        """
+        Wait for a long-running operation to complete using synchronous polling.
 
-        metadata: dict[str, Any] = {
-            "indexing_technique": resolve_indexing_technique(tool_parameters.get("indexing_technique")),
-        }
+        Args:
+            operation: The operation object returned by Gemini API
+            poll_interval: Time to wait between polls in seconds
+            max_attempts: Maximum number of polling attempts
 
-        if document_name:
-            metadata["name"] = document_name
+        Returns:
+            The completed operation object
 
-        doc_form = self._normalize_optional_string(tool_parameters.get("doc_form"))
-        if doc_form and doc_form not in DOC_FORM_OPTIONS:
-            raise ValueError(f"doc_form must be one of {sorted(DOC_FORM_OPTIONS)}")
+        Raises:
+            TimeoutError: If operation doesn't complete within max_attempts
+            Exception: If operation fails
+        """
+        client = self._get_client()
+        attempts = 0
 
-        doc_language = self._normalize_optional_string(tool_parameters.get("doc_language"))
-        if doc_language and doc_language not in DOC_LANGUAGE_OPTIONS:
-            raise ValueError(f"doc_language must be one of {sorted(DOC_LANGUAGE_OPTIONS)}")
+        while not operation.done and attempts < max_attempts:
+            time.sleep(poll_interval)
+            operation = client.operations.get(operation)
+            attempts += 1
 
-        if doc_form == "qa_model" and not doc_language:
-            raise ValueError("doc_language is required when doc_form is set to qa_model")
-        if doc_form != "qa_model" and doc_language:
-            raise ValueError("doc_language can only be provided when doc_form is set to qa_model")
+            if attempts % 10 == 0:
+                logger.info(f"Still waiting for operation... (attempt {attempts}/{max_attempts})")
 
-        if doc_form:
-            metadata["doc_form"] = doc_form
+        if not operation.done:
+            raise TimeoutError(
+                f"Operation did not complete within {max_attempts * poll_interval} seconds"
+            )
 
-        if doc_language:
-            metadata["doc_language"] = doc_language
+        # Check if operation has an error
+        if hasattr(operation, "error") and operation.error:
+            error_msg = str(operation.error)
+            logger.error(f"Operation failed: {error_msg}")
+            raise Exception(f"Operation failed: {error_msg}")
 
-        try:
-            process_rule = load_process_rule(tool_parameters.get("process_rule"))
-            metadata["process_rule"] = process_rule
-        except json.JSONDecodeError as error:
-            raise ValueError(f"Invalid JSON format for process_rule: {error.msg}") from error
-        except Exception as error:
-            raise ValueError(f"Invalid process_rule: {error}") from error
+        logger.info("Operation completed successfully")
+        return operation
 
-        return metadata
+    def _create_text_message(self, text: str) -> ToolInvokeMessage:
+        """
+        Create a text message for tool output.
 
-    def _determine_operation(
-        self,
-        dataset_base_url: str,
-        headers: dict[str, str],
-        document_name: str | None,
-        document_id: str | None,
-        *,
-        create_path: str,
-        update_path_template: str,
-    ) -> tuple[str, str, str | None]:
-        if document_id:
-            url = f"{dataset_base_url}{update_path_template.format(document_id=document_id)}"
-            return "update", url, document_id
+        Args:
+            text: The text content
 
-        document_id = None
-        if document_name:
-            document_id = self._find_document_id_by_name(dataset_base_url, headers, document_name)
-
-        if document_id:
-            url = f"{dataset_base_url}{update_path_template.format(document_id=document_id)}"
-            return "update", url, document_id
-
-        url = f"{dataset_base_url}{create_path}"
-        return "create", url, None
-
-    def _headers_for_multipart(self, headers: dict[str, str]) -> dict[str, str]:
-        return {k: v for k, v in headers.items() if k.lower() != "content-type"}
-
-    def _emit_text_message(self, text: str) -> ToolInvokeMessage:
-        if not hasattr(self, "create_text_message"):
-            raise RuntimeError("Tool does not support text messages")
+        Returns:
+            ToolInvokeMessage: Text message
+        """
         return self.create_text_message(text)
 
-    @staticmethod
-    def _format_summary(operation: str, document_id: str | None, dataset_id: str) -> str:
-        action = "Created" if operation == "create" else "Updated"
-        if document_id:
-            return f"{action} document (id: {document_id}) in dataset {dataset_id}"
-        return f"{action} document in dataset {dataset_id}"
+    def _create_json_message(self, data: dict[str, Any]) -> ToolInvokeMessage:
+        """
+        Create a JSON message for tool output.
 
-    def _log_operation(self, *, operation: str, dataset_id: str, document_id: str | None) -> None:
-        logger.info(
-            "Knowledgebase %s succeeded",
-            operation,
-            extra={
-                "dataset_id": dataset_id,
-                "document_id": document_id,
-                "tool": self.__class__.__name__,
-            },
-        )
+        Args:
+            data: Dictionary to serialize as JSON
 
-    @staticmethod
-    def _resolve_document_id(result: Any, fallback: str | None) -> str | None:
-        def _valid(value: Any) -> bool:
-            return isinstance(value, str) and bool(value.strip())
+        Returns:
+            ToolInvokeMessage: JSON message
+        """
+        return self.create_json_message(data)
 
-        def _search(node: Any) -> str | None:
-            if isinstance(node, dict):
-                for key in ("document_id", "id"):
-                    candidate = node.get(key)
-                    if _valid(candidate):
-                        return str(candidate).strip()
+    def _handle_error(self, error: Exception, context: str) -> list[ToolInvokeMessage]:
+        """
+        Handle errors and create appropriate error messages.
 
-                document = node.get("document")
-                if isinstance(document, dict):
-                    candidate = document.get("id")
-                    if _valid(candidate):
-                        return str(candidate).strip()
+        Args:
+            error: The exception that occurred
+            context: Description of what was being attempted
 
-                for value in node.values():
-                    found = _search(value)
-                    if found:
-                        return found
-            elif isinstance(node, list):
-                for item in node:
-                    found = _search(item)
-                    if found:
-                        return found
-            return None
+        Returns:
+            list[ToolInvokeMessage]: Error messages
+        """
+        error_msg = str(error)
+        logger.exception(f"Error in {context}: {error_msg}")
 
-        found = _search(result)
-        return found or fallback
+        # Provide helpful hints for common errors
+        hints = []
+        if "API key" in error_msg or "authentication" in error_msg.lower():
+            hints.append("Hint: Check that your Gemini API key is valid and has not expired")
+        elif "quota" in error_msg.lower() or "rate limit" in error_msg.lower():
+            hints.append("Hint: You may have exceeded your API quota or rate limit")
+        elif "not found" in error_msg.lower():
+            hints.append("Hint: The specified resource may not exist or has been deleted")
+        elif "timeout" in error_msg.lower():
+            hints.append("Hint: The operation took too long. Try again or check your network connection")
 
-    def _find_document_id_by_name(self, dataset_base_url: str, headers: dict[str, str], document_name: str) -> str | None:
-        normalized_name = document_name.strip()
-        if not normalized_name:
-            return None
+        full_message = f"Error in {context}: {error_msg}"
+        if hints:
+            full_message += "\n\n" + "\n".join(hints)
 
-        page = 1
-        limit = 50
-        while page <= 20:
-            params = {"keyword": normalized_name, "limit": limit, "page": page}
-            response = self._request(
-                "get",
-                f"{dataset_base_url}/documents",
-                headers=headers,
-                params=params,
-                retry_on_status=True,
-            )
-            self._raise_for_status(response, "Failed to query existing documents")
-
-            try:
-                payload = response.json()
-            except json.JSONDecodeError as error:
-                raise RuntimeError(f"Unexpected response while searching documents: {error}") from error
-
-            if not isinstance(payload, dict):
-                return None
-
-            documents = payload.get("data")
-            if not isinstance(documents, list):
-                return None
-
-            for item in documents:
-                if isinstance(item, dict) and isinstance(item.get("name"), str):
-                    if item["name"].strip().lower() == normalized_name.lower():
-                        doc_id = item.get("id")
-                        if isinstance(doc_id, str) and doc_id:
-                            return doc_id
-
-            if not documents:
-                break
-            page += 1
-
-        return None
-
-    @staticmethod
-    def _raise_for_status(response: httpx.Response, message: str) -> None:
-        if 200 <= response.status_code < 300:
-            return
-
-        detail: str | None = None
-        try:
-            parsed = response.json()
-            if isinstance(parsed, dict):
-                detail = (
-                    parsed.get("message")
-                    or parsed.get("error")
-                    or parsed.get("detail")
-                )
-        except json.JSONDecodeError:
-            parsed = response.text
-            if parsed:
-                detail = parsed
-
-        hints = {
-            400: "Request rejected. Verify payload fields and formats.",
-            401: "Authentication failed. Check api_secret and dataset permissions.",
-            403: "Access denied. Ensure the API key allows knowledge base operations.",
-            404: "Resource not found. Confirm dataset_id or document_id.",
-            429: "Rate limited. Retry after a short delay.",
-            500: "Server encountered an error. Try again later or contact support.",
-        }
-        hint = hints.get(response.status_code)
-
-        parts = [f"{message}: HTTP {response.status_code}"]
-        if hint:
-            parts.append(hint)
-        if detail:
-            parts.append(detail)
-
-        raise RuntimeError(" - ".join(parts))
-
-    def _extract_file_payload(
-        self,
-        file_info: Any,
-        context: KnowledgebaseRequestContext,
-    ) -> tuple[str, str | None, bytes, bool]:
-        if file_info is None:
-            raise ValueError("file is required")
-
-        serialized = self._serialize_file_info(file_info)
-        file_bytes = self._resolve_file_bytes(serialized, context)
-        explicit_name = (
-            serialized.get("filename")
-            or serialized.get("name")
-            or filename_from_url(serialized.get("url"))
-        )
-
-        if explicit_name:
-            file_name = explicit_name
-            has_explicit_name = True
-        else:
-            file_name = "upload.bin"
-            has_explicit_name = False
-
-        mime_type = serialized.get("mime_type") or serialized.get("content_type")
-
-        return file_name, mime_type, file_bytes, has_explicit_name
-
-    @staticmethod
-    def _serialize_file_info(file_info: Any) -> dict[str, Any]:
-        if isinstance(file_info, dict):
-            return dict(file_info)
-
-        if hasattr(file_info, "model_dump"):
-            return dict(file_info.model_dump())
-
-        if hasattr(file_info, "__dict__"):
-            return {k: v for k, v in vars(file_info).items() if not k.startswith("_")}
-
-        raise ValueError("file parameter must be a mapping or Pydantic model")
-
-    def _resolve_file_bytes(
-        self,
-        file_data: dict[str, Any],
-        context: KnowledgebaseRequestContext,
-    ) -> bytes:
-        content = file_data.get("content") or file_data.get("data")
-        if isinstance(content, bytes):
-            return content
-        if isinstance(content, str) and content:
-            try:
-                return base64.b64decode(content)
-            except (binascii.Error, ValueError):
-                return content.encode("utf-8")
-
-        raw_url = file_data.get("url")
-        headers = self._headers_for_multipart(context.headers)
-
-        if raw_url:
-            download_url = self._build_absolute_url(raw_url, context.api_origin)
-            return self._download_file_content(download_url, headers)
-
-        upload_file_id = file_data.get("upload_file_id")
-        if upload_file_id:
-            download_url = f"{context.api_origin}/files/{upload_file_id}/download"
-            return self._download_file_content(download_url, headers)
-
-        raise ValueError("file parameter does not contain content or download url")
-
-    @staticmethod
-    def _build_absolute_url(url: str, api_origin: str) -> str:
-        if url.startswith("http://") or url.startswith("https://"):
-            return url
-        return urljoin(f"{api_origin}/", url.lstrip("/"))
-
-    def _download_file_content(self, url: str, headers: dict[str, str]) -> bytes:
-        response = self._request("get", url, headers=headers, retry_on_status=True)
-        self._raise_for_status(response, "Failed to download file content")
-        return response.content
-
-    def _request(
-        self,
-        method: str,
-        url: str,
-        *,
-        retry_on_status: bool,
-        **kwargs: Any,
-    ) -> httpx.Response:
-        self._ensure_runtime_config()
-        attempts = max(1, getattr(self, "_retry_attempts", DEFAULT_RETRY_ATTEMPTS) + 1)
-        last_exc: Exception | None = None
-        for attempt in range(attempts):
-            try:
-                response = getattr(self._client(), method)(url, **kwargs)
-            except httpx.HTTPError as exc:
-                last_exc = exc
-                if attempt == attempts - 1:
-                    raise
-                logger.warning(
-                    "Retrying %s %s (%s/%s) due to transport error: %s",
-                    method.upper(),
-                    url,
-                    attempt + 1,
-                    attempts,
-                    exc,
-                )
-                continue
-
-            if retry_on_status and 500 <= response.status_code < 600 and attempt < attempts - 1:
-                logger.warning(
-                    "Retrying %s %s (%s/%s) due to HTTP %s",
-                    method.upper(),
-                    url,
-                    attempt + 1,
-                    attempts,
-                    response.status_code,
-                )
-                continue
-
-            return response
-
-        if last_exc:
-            raise last_exc
-        raise RuntimeError("Failed to execute HTTP request")
+        return [self.create_text_message(full_message)]

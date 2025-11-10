@@ -1,0 +1,18 @@
+identity:
+  name: list_stores
+  author: r3-yamauchi
+  label:
+    en_US: List File Search Stores
+    ja_JP: ファイル検索ストア一覧
+    zh_Hans: 列出文件搜索存储
+  icon: icon.svg
+description:
+  human:
+    en_US: List all file search stores in your project
+    ja_JP: プロジェクト内の全ファイル検索ストアを一覧表示します
+    zh_Hans: 列出项目中的所有文件搜索存储
+  llm: List all file search stores. Returns store names and display names.
+parameters: []
+extra:
+  python:
+    source: tools/list_stores_tool.py
